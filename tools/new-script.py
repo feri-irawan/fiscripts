@@ -180,8 +180,15 @@ if __name__ == "__main__":
 ./scripts/{runtime}/{script_id}.{ext} --help
 ```
 """
-    doc_path.write_text(doc_content, encoding="utf-8")
-    print(f"created {doc_path.relative_to(ROOT)}")
+    try:
+        with doc_path.open("x", encoding="utf-8") as doc:
+            doc.write(doc_content)
+    except FileExistsError:
+        if not doc_path.is_file():
+            raise
+        print(f"kept {doc_path.relative_to(ROOT)}; document the new variant there")
+    else:
+        print(f"created {doc_path.relative_to(ROOT)}")
 
     # 4. Test
     if runtime == "bash":
