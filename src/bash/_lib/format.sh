@@ -4,6 +4,9 @@
 #
 # Filesystem formatting and size calculation utilities.
 # Portable across Linux (GNU coreutils) and macOS/BSD systems.
+#
+# du prints the path after the size, so a path containing a newline produces
+# extra lines. Only the first line for a path holds its size.
 # ==============================================================================
 
 # Calculate human-readable disk size of a given path.
@@ -11,7 +14,7 @@ human_size() {
     local target_path=$1
     local formatted_size
 
-    formatted_size=$(du -sh -- "$target_path" 2>/dev/null | awk '{print $1}')
+    formatted_size=$(du -sh -- "$target_path" 2>/dev/null | awk 'NR == 1 {print $1}')
     if [[ -n "$formatted_size" ]]; then
         printf '%s' "$formatted_size"
     else
@@ -24,7 +27,7 @@ kb_size() {
     local target_path=$1
     local numeric_kb
 
-    numeric_kb=$(du -sk -- "$target_path" 2>/dev/null | awk '{print $1}')
+    numeric_kb=$(du -sk -- "$target_path" 2>/dev/null | awk 'NR == 1 {print $1}')
     if [[ "$numeric_kb" =~ ^[0-9]+$ ]]; then
         printf '%s' "$numeric_kb"
     else
@@ -41,11 +44,24 @@ total_size() {
 
     local total_kb=0
     local current_kb
-    while read -r current_kb _; do
-        if [[ "$current_kb" =~ ^[0-9]+$ ]]; then
-            (( total_kb += current_kb ))
+    local path
+    local single_line_paths=()
+    for path in "$@"; do
+        if [[ "$path" == *$'\n'* ]]; then
+            (( total_kb += $(kb_size "$path") ))
+        else
+            single_line_paths+=("$path")
         fi
-    done < <(du -sk -- "$@" 2>/dev/null)
+    done
+
+    # Measure these together, so du counts files they share only once.
+    if (( ${#single_line_paths[@]} > 0 )); then
+        while read -r current_kb _; do
+            if [[ "$current_kb" =~ ^[0-9]+$ ]]; then
+                (( total_kb += current_kb ))
+            fi
+        done < <(du -sk -- "${single_line_paths[@]}" 2>/dev/null)
+    fi
 
     if (( total_kb >= 1048576 )); then
         awk -v kb="$total_kb" 'BEGIN { printf "%.1f GB", kb / 1048576 }'
