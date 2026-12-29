@@ -14,7 +14,7 @@ Auditable, standalone scripts for everyday developer and system tasks.
 
 | Script | Runtime | Variant | Tested platform | Version | Destructive |
 | --- | --- | --- | --- | --- | --- |
-| [node-modules-cleaner](docs/scripts/node-modules-cleaner.md) | Bash | `bash` | Linux | 1.0.0 | Yes, interactive |
+| [node-modules-cleaner](docs/scripts/node-modules-cleaner.md) | Bash | `bash` | Linux | 1.0.1 | Yes, interactive |
 | [package-cache-cleaner](docs/scripts/package-cache-cleaner.md) | Bash | `bash` | Linux | 1.0.0 | No, report only |
 
 ## Quick start

@@ -2,7 +2,7 @@
 # ==============================================================================
 # node-modules-cleaner.sh
 #
-# Version: 1.0.0
+# Version: 1.0.1
 # Runtime: Bash
 # Platform: Linux (tested)
 #
@@ -23,7 +23,7 @@ set -u
 set -o pipefail
 
 readonly SCRIPT_NAME="${SCRIPT_NAME_OVERRIDE:-node-modules-cleaner.sh}"
-readonly SCRIPT_VERSION="1.0.0"
+readonly SCRIPT_VERSION="1.0.1"
 
 # Source dependencies if executed directly from src/ during development
 if ! declare -f human_size >/dev/null 2>&1; then
@@ -162,6 +162,16 @@ warn() {
     printf 'Warning: %s\n' "$*" >&2
 }
 
+# Escape a path for display if it contains control characters. Otherwise a
+# directory name could move the cursor or forge lines in the deletion review.
+printable() {
+    if [[ "$1" == *[[:cntrl:]]* ]]; then
+        printf '%q' "$1"
+    else
+        printf '%s' "$1"
+    fi
+}
+
 # ------------------------------------------------------------------------------
 # Argument Parsing
 # ------------------------------------------------------------------------------
@@ -235,11 +245,11 @@ if (( EUID == 0 )) || [[ -n "${SUDO_USER:-}" || -n "${SUDO_UID:-}" ]]; then
 fi
 
 # Directory verification
-[[ -d "$SCAN_ROOT" ]] || die "scan root is not an existing directory: $SCAN_ROOT"
+[[ -d "$SCAN_ROOT" ]] || die "scan root is not an existing directory: $(printable "$SCAN_ROOT")"
 
 # Resolve absolute path safely without changing working directory
 SCAN_ROOT_ABS=$(cd -- "$SCAN_ROOT" 2>/dev/null && pwd -P) || {
-    die "cannot access scan root: $SCAN_ROOT"
+    die "cannot access scan root: $(printable "$SCAN_ROOT")"
 }
 
 # Prevent scanning a node_modules directory itself
@@ -277,7 +287,7 @@ LIST_FILE=$(mktemp "${TMPDIR:-/tmp}/node-modules-cleaner.XXXXXX") || {
     die "failed to create a temporary file for scan results"
 }
 
-printf 'Scanning recursively from: %s\n' "$SCAN_ROOT_ABS"
+printf 'Scanning recursively from: %s\n' "$(printable "$SCAN_ROOT_ABS")"
 printf 'Rule: each node_modules directory is pruned from the scan;\n'
 printf '      node_modules directories inside it will not be scanned.\n\n'
 
@@ -293,7 +303,7 @@ while IFS= read -r -d '' path; do
 done <"$LIST_FILE"
 
 if (( ${#NODE_MODULES[@]} == 0 )); then
-    printf 'No node_modules directories found below %s.\n' "$SCAN_ROOT_ABS"
+    printf 'No node_modules directories found below %s.\n' "$(printable "$SCAN_ROOT_ABS")"
     exit 0
 fi
 
@@ -325,18 +335,20 @@ apply_sort() {
     local prev_orig=("${ORIG_INDEX[@]}")
     local prev_sel=("${SELECTED[@]}")
 
+    # Bash evaluates array indexes as code, so text from a directory name must
+    # never be read back as one. Put the index first and keep one line per item.
     local sort_input=""
+    local sort_key
     for ((i = 0; i < count; i++)); do
-        local proj_dir
-        proj_dir=$(dirname -- "${prev_paths[i]}")
-
         if [[ "$target_mode" == "size" ]]; then
-            sort_input+="${prev_kb[i]}"$'\t'"${i}"$'\n'
+            sort_key="${prev_kb[i]}"
         elif [[ "$target_mode" == "name" ]]; then
-            sort_input+="${proj_dir}"$'\t'"${i}"$'\n'
+            sort_key=$(dirname -- "${prev_paths[i]}")
+            sort_key="${sort_key//[$'\t\n']/ }"
         else
-            sort_input+="${prev_orig[i]}"$'\t'"${i}"$'\n'
+            sort_key="${prev_orig[i]}"
         fi
+        sort_input+="${i}"$'\t'"${sort_key}"$'\n'
     done
 
     NODE_MODULES=()
@@ -345,23 +357,24 @@ apply_sort() {
     ORIG_INDEX=()
     SELECTED=()
 
-    local sort_cmd
+    local sort_order
     if [[ "$target_mode" == "size" ]]; then
-        sort_cmd="sort -t$'\t' -k1,1nr"
+        sort_order='-k2,2nr'
     elif [[ "$target_mode" == "name" ]]; then
-        sort_cmd="sort -t$'\t' -k1,1"
+        sort_order='-k2,2'
     else
-        sort_cmd="sort -t$'\t' -k1,1n"
+        sort_order='-k2,2n'
     fi
 
-    while IFS=$'\t' read -r _ item_idx; do
-        [[ -z "$item_idx" ]] && continue
+    local item_idx
+    while IFS=$'\t' read -r item_idx _; do
+        [[ "$item_idx" =~ ^[0-9]+$ ]] || continue
         NODE_MODULES+=("${prev_paths[item_idx]}")
         NODE_MODULES_SIZES+=("${prev_sizes[item_idx]}")
         NODE_MODULES_KB+=("${prev_kb[item_idx]}")
         ORIG_INDEX+=("${prev_orig[item_idx]}")
         SELECTED+=("${prev_sel[item_idx]}")
-    done < <(printf '%s' "$sort_input" | eval "$sort_cmd")
+    done < <(printf '%s' "$sort_input" | sort -t $'\t' "$sort_order" -k1,1n)
 }
 
 update_visible_indices() {
@@ -401,7 +414,7 @@ update_visible_indices
 printf '%-5s %-10s %s\n' 'No.' 'Size' 'Project directory'
 printf '%-5s %-10s %s\n' '----' '----------' '------------------'
 for ((i = 0; i < ${#NODE_MODULES[@]}; i++)); do
-    printf '%-5d %-10s %s\n' "$((i + 1))" "${NODE_MODULES_SIZES[i]}" "$(dirname -- "${NODE_MODULES[i]}")"
+    printf '%-5d %-10s %s\n' "$((i + 1))" "${NODE_MODULES_SIZES[i]}" "$(printable "${NODE_MODULES[i]%/*}")"
 done
 printf '\nEstimated space that can be freed: %s\n' "$(total_size "${NODE_MODULES[@]}")"
 
@@ -462,7 +475,7 @@ render_selector() {
 
     clear_screen
     printf '%sSelect node_modules directories to remove%s\n' "$BOLD" "$RESET"
-    printf 'Scan root: %s | Sort: %s (s: cycle)\n' "$SCAN_ROOT_ABS" "$SORT_MODE"
+    printf 'Scan root: %s | Sort: %s (s: cycle)\n' "$(printable "$SCAN_ROOT_ABS")" "$SORT_MODE"
 
     if [[ -n "$FILTER_QUERY" ]]; then
         printf 'Filter: "%s" (%d matching of %d total) [Press / to edit]\n' \
@@ -489,7 +502,7 @@ render_selector() {
             fi
             printf '%s[%s] %3d) %-10s %s%s\n' \
                 "$line_prefix" "$mark" "$((idx + 1))" "${NODE_MODULES_SIZES[idx]}" \
-                "$(dirname -- "${NODE_MODULES[idx]}")" "$RESET"
+                "$(printable "${NODE_MODULES[idx]%/*}")" "$RESET"
         done
     fi
 
@@ -667,7 +680,7 @@ fi
 
 printf '%sDeletion review%s\n\n' "$BOLD" "$RESET"
 for ((i = 0; i < ${#SELECTED_PATHS[@]}; i++)); do
-    printf '  [%s] %s\n' "${SELECTED_SIZES[i]}" "${SELECTED_PATHS[i]}"
+    printf '  [%s] %s\n' "${SELECTED_SIZES[i]}" "$(printable "${SELECTED_PATHS[i]}")"
 done
 
 printf '\nTotal: %d directories, approximately %s\n' \
@@ -699,12 +712,12 @@ is_below_scan_root() {
 }
 
 for path in "${SELECTED_PATHS[@]}"; do
-    is_below_scan_root "$path" || die "target is outside the scan root; aborting: $path"
+    is_below_scan_root "$path" || die "target is outside the scan root; aborting: $(printable "$path")"
 
     [[ "$(basename -- "$path")" == 'node_modules' ]] || \
-        die "target name is invalid; aborting: $path"
+        die "target name is invalid; aborting: $(printable "$path")"
     [[ -d "$path" && ! -L "$path" ]] || \
-        die "target is not a regular directory or has changed; aborting: $path"
+        die "target is not a regular directory or has changed; aborting: $(printable "$path")"
 done
 
 # ------------------------------------------------------------------------------
@@ -716,11 +729,11 @@ failed=0
 total_to_remove=${#SELECTED_PATHS[@]}
 for ((i = 0; i < total_to_remove; i++)); do
     path="${SELECTED_PATHS[i]}"
-    printf '[%d/%d] Removing: %s\n' "$((i + 1))" "$total_to_remove" "$path"
+    printf '[%d/%d] Removing: %s\n' "$((i + 1))" "$total_to_remove" "$(printable "$path")"
     if rm -rf "${RM_OPTIONS[@]}" -- "$path"; then
         ((removed++))
     else
-        printf 'Failed to remove: %s\n' "$path" >&2
+        printf 'Failed to remove: %s\n' "$(printable "$path")" >&2
         ((failed++))
     fi
 done

@@ -9,7 +9,7 @@ manager.
 - Runtime: Bash
 - Variant: `bash`
 - Tested platform: Linux
-- Version: `1.0.0`
+- Version: `1.0.1`
 - Distribution artifact: [`scripts/bash/node-modules-cleaner.sh`](../../scripts/bash/node-modules-cleaner.sh)
 - No Node.js, package manager, or third-party package is required to run it.
 
@@ -104,6 +104,8 @@ when the user types `DELETE` exactly.
   project directory.
 - Scanning must complete successfully before selection is offered.
 - Paths are collected with NUL delimiters to preserve special characters.
+- Control characters in directory names are shown escaped, so a name cannot
+  change what the deletion review displays.
 - Selected targets are validated again before deletion.
 - A target must still be a non-symlink directory named exactly `node_modules`.
 - GNU `rm --one-file-system` is used when available to avoid crossing mount points.

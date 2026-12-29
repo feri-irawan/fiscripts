@@ -46,9 +46,9 @@ pass
 
 test_case "CLI --version and -v flags"
 version_output=$("$SCRIPT" --version)
-assert_contains "$version_output" "node-modules-cleaner.sh 1.0.0"
+assert_contains "$version_output" "node-modules-cleaner.sh 1.0.1"
 short_version_output=$("$SCRIPT" -v)
-assert_contains "$short_version_output" "node-modules-cleaner.sh 1.0.0"
+assert_contains "$short_version_output" "node-modules-cleaner.sh 1.0.1"
 pass
 
 # Setup fixture workspace
@@ -110,6 +110,26 @@ sort_name_output=$("$SCRIPT" --list --sort name "$scan_root")
 assert_contains "$sort_name_output" "Estimated space that can be freed:"
 pass
 
+test_case "--sort name treats directory names as text"
+names_root="$fixture/names"
+mkdir -p \
+    "$names_root/b-plain/node_modules" \
+    "$names_root/a-tab"$'\tEUID[$(touch NAME_WAS_RUN)]/node_modules' \
+    "$names_root/c-line"$'\n0\tEUID[$(touch NAME_WAS_RUN)]/node_modules'
+names_output=$(cd "$fixture" && "$SCRIPT" --list --sort name "$names_root" 2>&1)
+assert_file_not_exists "$fixture/NAME_WAS_RUN" "a directory name was run as code"
+assert_matches "$names_output" '1 .*/a-tab.*2 .*/b-plain.*3 .*/c-line'
+pass
+
+test_case "sizes are correct for names containing a newline"
+size_root="$fixture/sizes"
+mkdir -p "$size_root/first"$'\n999999999\t/node_modules'
+head -c 3000000 /dev/urandom >"$size_root/first"$'\n999999999\t/node_modules/data'
+size_output=$("$SCRIPT" --list "$size_root")
+assert_matches "$size_output" '1 +(2\.9|3\.0)M '
+assert_contains "$size_output" "can be freed: 2.9 MB"
+pass
+
 test_suite "Interactive Selector, Filtering & Deletion via PTY"
 
 test_case "interactive cancel flow (q key)"
@@ -130,6 +150,37 @@ code, output = run_interactive_flow([script, fixture], steps)
 assert code == 0, f"Expected code 0, got {code}"
 assert "Cancelled. Nothing was deleted." in output, "Expected cancellation message"
 assert "hidden-pkg" not in output, "Nested node_modules must be pruned from scan"
+PY
+pass
+
+test_case "control characters in names cannot alter the deletion review"
+control_root="$fixture/control"
+mkdir -p "$control_root/evil"$'\033[31m\nFORGED LINE/node_modules' "$control_root/plain/node_modules"
+python3 - "$SCRIPT" "$control_root" "$TEST_ROOT/tests/_lib" <<'PY'
+from __future__ import annotations
+
+import os
+import sys
+
+script, fixture, lib_dir = sys.argv[1:4]
+sys.path.insert(0, lib_dir)
+from pty_runner import run_interactive_flow
+
+steps = [
+    ("Selected: 0/2", "/"),
+    ("Enter filter query", "evil\r"),
+    ("Filter: \"evil\"", "a"),
+    ("Selected: 1/2", "\r"),
+    ("Type exactly", "DELETE\r"),
+]
+code, output = run_interactive_flow([script, fixture], steps)
+assert code == 0, f"Expected code 0, got {code}"
+assert "\x1b[31m" not in output, "Raw escape sequence reached the terminal"
+assert "\nFORGED" not in output, "A directory name forged an output line"
+assert "FORGED LINE/node_modules" in output, "Escaped path is missing"
+assert "Successfully removed: 1" in output, f"Unexpected summary: {output}"
+assert os.path.isdir(os.path.join(fixture, "plain", "node_modules")), "wrong directory deleted"
+assert not os.path.exists(os.path.join(fixture, "evil\x1b[31m\nFORGED LINE", "node_modules"))
 PY
 pass
 
