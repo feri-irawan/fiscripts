@@ -21,7 +21,7 @@ Auditable, standalone scripts for everyday developer and system tasks.
 Clone the repository and run the script locally:
 
 ```bash
-git clone https://github.com/<OWNER>/fiscripts.git
+git clone https://github.com/feri-irawan/fiscripts.git
 cd fiscripts
 ./scripts/bash/node-modules-cleaner.sh "$HOME/Projects"
 ```
@@ -49,14 +49,17 @@ Other useful examples:
 ./scripts/bash/node-modules-cleaner.sh "$HOME/Archived Projects"
 ```
 
-The script can also be executed directly from a URL. Review the file first and
-prefer a tag or commit instead of a moving branch for automation:
+You can also download the script without cloning the repository. Review the file
+first and prefer a tag or commit instead of a moving branch for automation:
 
 ```bash
-curl -fsSL \
-  https://raw.githubusercontent.com/<OWNER>/fiscripts/v1.0.0/scripts/bash/node-modules-cleaner.sh \
-  | bash -s -- "$HOME/Projects"
+curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.0.0/scripts/bash/node-modules-cleaner.sh
+less node-modules-cleaner.sh
+bash node-modules-cleaner.sh "$HOME/Projects"
 ```
+
+Do not pipe this script into `bash` for interactive use. The selector reads
+keys from standard input, which the pipe would occupy.
 
 Do not pipe an unfamiliar destructive script to a shell without reviewing it.
 The repository provides URL execution as a convenience, not as a substitute
