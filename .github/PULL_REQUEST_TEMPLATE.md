@@ -17,4 +17,4 @@
 ## Documentation
 
 - [ ] User documentation is updated.
-- [ ] `README.md`, `CHANGELOG.md`, or architecture documentation is updated when needed.
+- [ ] `README.md` or architecture documentation is updated when needed.
