@@ -56,7 +56,8 @@ scripts/<runtime>/<script-id>.<ext>  ->  users and pinned raw URLs
 ```
 
 - `src/` is the maintainable source tree. It may contain internal runtime
-  dependencies under `src/<runtime>/_lib/` (such as `colors.sh` or `format.sh`).
+  dependencies under `src/<runtime>/_lib/` (such as `colors.sh`, `format.sh`, or
+  `picker.sh`).
 - `manifest.json` is the machine-readable contract for identity, variant,
   version, runtime, output, supported operating systems, dependencies, and
   destructive behavior.
