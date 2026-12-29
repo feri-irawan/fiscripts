@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -17,6 +18,38 @@ RUNTIME_EXTENSIONS = {
     "powershell": "ps1",
     "python": "py",
 }
+
+
+def parent_problem(path: Path) -> str | None:
+    """Explain why path cannot be created under its nearest existing parent."""
+    parent = next(parent for parent in path.parents if os.path.lexists(parent))
+    if not parent.is_dir():
+        return f"not a directory: {parent.relative_to(ROOT)}"
+    if not os.access(parent, os.W_OK | os.X_OK):
+        return f"directory is not writable: {parent.relative_to(ROOT)}"
+    return None
+
+
+def find_problems(src_dir: Path, doc_path: Path, test_path: Path, output_path: Path) -> list[str]:
+    """Return every reason the script cannot be scaffolded, without writing."""
+    problems = []
+    new_paths = [src_dir, test_path, output_path]
+
+    if os.path.lexists(src_dir):
+        problems.append(f"source directory already exists: {src_dir.relative_to(ROOT)}")
+    if os.path.lexists(test_path):
+        problems.append(f"test file already exists: {test_path.relative_to(ROOT)}")
+    # An existing documentation page is shared between variants and is kept.
+    if not os.path.lexists(doc_path):
+        new_paths.append(doc_path)
+    elif not doc_path.is_file():
+        problems.append(f"documentation path is not a file: {doc_path.relative_to(ROOT)}")
+
+    for path in new_paths:
+        problem = parent_problem(path)
+        if problem and problem not in problems:
+            problems.append(problem)
+    return problems
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -58,8 +91,11 @@ def main(argv: list[str] | None = None) -> int:
     test_path = ROOT / "tests" / runtime / f"{script_id}.test.{ext}"
     output_path = ROOT / "scripts" / runtime / f"{script_id}.{ext}"
 
-    if src_dir.exists():
-        print(f"error: source directory already exists: {src_dir.relative_to(ROOT)}", file=sys.stderr)
+    problems = find_problems(src_dir, doc_path, test_path, output_path)
+    if problems:
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        print("nothing was created", file=sys.stderr)
         return 1
 
     src_dir.mkdir(parents=True, exist_ok=True)
