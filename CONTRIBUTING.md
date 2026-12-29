@@ -111,7 +111,7 @@ Every published artifact must:
 
 `fiscripts` enforces [Conventional Commits](https://www.conventionalcommits.org/)
 for all commits and pull requests. This standard powers automated changelog
-generation and release management.
+generation and release management. Do not edit `CHANGELOG.md` by hand.
 
 Format:
 

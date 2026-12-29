@@ -23,8 +23,10 @@ documented for its exact runtime and operating-system support.
 
 - Edit source under `src/`; do not manually edit generated files under
   `scripts/`.
-- Keep `manifest.json`, source, generated artifact, tests, docs, and changelog
-  changes consistent.
+- Keep `manifest.json`, source, generated artifact, tests, and docs changes
+  consistent.
+- Do not edit `CHANGELOG.md` by hand. `release-please` generates it from
+  Conventional Commit messages.
 - Dependencies in manifests are build-time files only. Published artifacts
   must not fetch code, source another repository file, or perform hidden
   network activity at runtime.
@@ -80,7 +82,7 @@ Before reporting completion:
 - `python3 tools/build.py` was run when source or manifest files changed.
 - `python3 tools/check.py` passes, or skipped tools/tests are explicitly
   reported.
-- User documentation, safety limitations, platform support, and changelog are
-  updated when behavior changed.
+- User documentation, safety limitations, and platform support are updated when
+  behavior changed.
 - No personal machine paths, secrets, untracked generated caches, or unrelated
   files were introduced.
