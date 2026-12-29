@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Preserve existing script documentation when scaffolding a new runtime variant.
-
 ## 1.0.0 (2026-09-15)
 
 
