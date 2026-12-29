@@ -153,6 +153,69 @@ assert "hidden-pkg" not in output, "Nested node_modules must be pruned from scan
 PY
 pass
 
+test_case "selector paging and sorting keep the right item selected"
+many_root="$fixture/many"
+for number in {01..25}; do
+    mkdir -p "$many_root/item-$number/node_modules"
+done
+python3 - "$SCRIPT" "$many_root" "$TEST_ROOT/tests/_lib" <<'PY'
+from __future__ import annotations
+
+import sys
+
+script, fixture, lib_dir = sys.argv[1:4]
+sys.path.insert(0, lib_dir)
+from pty_runner import run_interactive_flow
+
+# A page holds 15 items, so Page Down moves from the first item to the 16th.
+steps = [
+    ("Page 1/2 (showing items 1-15 of 25)", "\x1b[6~"),
+    ("Page 2/2 (showing items 16-25 of 25)", " "),
+    ("Selected: 1/25", "s"),
+    ("Sort: default", "s"),
+    ("Sort: size", "\r"),
+    ("Type exactly", "no\r"),
+]
+code, output = run_interactive_flow([script, "--sort", "name", fixture], steps)
+assert code == 0, f"Expected code 0, got {code}"
+review = output.split("Deletion review")[1]
+assert "/item-16/node_modules" in review, f"Wrong item selected: {review}"
+assert "Total: 1 directories" in review, f"Wrong number selected: {review}"
+assert "Cancelled. Nothing was deleted." in review
+PY
+pass
+
+test_case "Escape clears the filter first, then cancels"
+python3 - "$SCRIPT" "$many_root" "$TEST_ROOT/tests/_lib" <<'PY'
+from __future__ import annotations
+
+import sys
+
+script, fixture, lib_dir = sys.argv[1:4]
+sys.path.insert(0, lib_dir)
+from pty_runner import PTYSession
+
+session = PTYSession([script, "--sort", "name", fixture])
+for expected, keys in [
+    ("Selected: 0/25", "/"),
+    ("Enter filter query", "ITEM-2\r"),
+    ("(6 matching of 25 total)", "a"),
+]:
+    assert session.expect(expected), f"Missing {expected!r}"
+    session.send(keys)
+assert session.expect("Selected: 6/25"), "Filtered items were not selected"
+
+session.output.clear()
+session.send("\x1b")
+assert session.expect("Selected: 6/25"), "Escape did not return to the list"
+assert "(showing items 1-15 of 25)" in session.get_output_text(), "Filter was not cleared"
+
+session.send("\x1b")
+assert session.wait_for_exit() == 0
+assert "Cancelled. Nothing was deleted." in session.get_output_text()
+PY
+pass
+
 test_case "control characters in names cannot alter the deletion review"
 control_root="$fixture/control"
 mkdir -p "$control_root/evil"$'\033[31m\nFORGED LINE/node_modules' "$control_root/plain/node_modules"

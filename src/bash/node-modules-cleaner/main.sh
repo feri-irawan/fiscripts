@@ -33,20 +33,13 @@ if ! declare -f human_size >/dev/null 2>&1; then
         [[ -f "$_SRC_LIB_DIR/colors.sh" ]] && source "$_SRC_LIB_DIR/colors.sh"
         # shellcheck source=/dev/null
         [[ -f "$_SRC_LIB_DIR/format.sh" ]] && source "$_SRC_LIB_DIR/format.sh"
+        # shellcheck source=/dev/null
+        [[ -f "$_SRC_LIB_DIR/picker.sh" ]] && source "$_SRC_LIB_DIR/picker.sh"
     fi
 fi
 
-# Global State Arrays
+# Paths of all node_modules directories found by the scan
 NODE_MODULES=()
-NODE_MODULES_SIZES=()
-NODE_MODULES_KB=()
-ORIG_INDEX=()
-SELECTED=()
-
-# Filter & Navigation State
-FILTER_QUERY=""
-VISIBLE_INDICES=()
-CURRENT_CURSOR=0
 
 # CLI Options & Paths
 LIST_FILE=""
@@ -160,16 +153,6 @@ die() {
 
 warn() {
     printf 'Warning: %s\n' "$*" >&2
-}
-
-# Escape a path for display if it contains control characters. Otherwise a
-# directory name could move the cursor or forge lines in the deletion review.
-printable() {
-    if [[ "$1" == *[[:cntrl:]]* ]]; then
-        printf '%q' "$1"
-    else
-        printf '%s' "$1"
-    fi
 }
 
 # ------------------------------------------------------------------------------
@@ -309,103 +292,10 @@ fi
 
 printf 'Found %d eligible node_modules directories. Calculating sizes...\n\n' "${#NODE_MODULES[@]}"
 
-for ((i = 0; i < ${#NODE_MODULES[@]}; i++)); do
-    path="${NODE_MODULES[i]}"
-    NODE_MODULES_SIZES+=("$(human_size "$path")")
-    NODE_MODULES_KB+=("$(kb_size "$path")")
-    ORIG_INDEX+=("$i")
-    SELECTED+=(0)
+for path in "${NODE_MODULES[@]}"; do
+    picker_add "${path%/*}" "$(human_size "$path")" "$(kb_size "$path")" "$path"
 done
-
-# ------------------------------------------------------------------------------
-# Sorting & Filtering Engine
-# ------------------------------------------------------------------------------
-
-apply_sort() {
-    local target_mode=$1
-    local count=${#NODE_MODULES[@]}
-    if (( count <= 1 )); then
-        return
-    fi
-
-    # Snapshot current arrays before reordering
-    local prev_paths=("${NODE_MODULES[@]}")
-    local prev_sizes=("${NODE_MODULES_SIZES[@]}")
-    local prev_kb=("${NODE_MODULES_KB[@]}")
-    local prev_orig=("${ORIG_INDEX[@]}")
-    local prev_sel=("${SELECTED[@]}")
-
-    # Bash evaluates array indexes as code, so text from a directory name must
-    # never be read back as one. Put the index first and keep one line per item.
-    local sort_input=""
-    local sort_key
-    for ((i = 0; i < count; i++)); do
-        if [[ "$target_mode" == "size" ]]; then
-            sort_key="${prev_kb[i]}"
-        elif [[ "$target_mode" == "name" ]]; then
-            sort_key=$(dirname -- "${prev_paths[i]}")
-            sort_key="${sort_key//[$'\t\n']/ }"
-        else
-            sort_key="${prev_orig[i]}"
-        fi
-        sort_input+="${i}"$'\t'"${sort_key}"$'\n'
-    done
-
-    NODE_MODULES=()
-    NODE_MODULES_SIZES=()
-    NODE_MODULES_KB=()
-    ORIG_INDEX=()
-    SELECTED=()
-
-    local sort_order
-    if [[ "$target_mode" == "size" ]]; then
-        sort_order='-k2,2nr'
-    elif [[ "$target_mode" == "name" ]]; then
-        sort_order='-k2,2'
-    else
-        sort_order='-k2,2n'
-    fi
-
-    local item_idx
-    while IFS=$'\t' read -r item_idx _; do
-        [[ "$item_idx" =~ ^[0-9]+$ ]] || continue
-        NODE_MODULES+=("${prev_paths[item_idx]}")
-        NODE_MODULES_SIZES+=("${prev_sizes[item_idx]}")
-        NODE_MODULES_KB+=("${prev_kb[item_idx]}")
-        ORIG_INDEX+=("${prev_orig[item_idx]}")
-        SELECTED+=("${prev_sel[item_idx]}")
-    done < <(printf '%s' "$sort_input" | sort -t $'\t' "$sort_order" -k1,1n)
-}
-
-update_visible_indices() {
-    VISIBLE_INDICES=()
-    local count=${#NODE_MODULES[@]}
-    local prev_nocasematch
-    prev_nocasematch=$(shopt -p nocasematch 2>/dev/null || true)
-    shopt -s nocasematch 2>/dev/null || true
-
-    for ((i = 0; i < count; i++)); do
-        if [[ -z "$FILTER_QUERY" ]]; then
-            VISIBLE_INDICES+=("$i")
-        else
-            local proj_dir
-            proj_dir=$(dirname -- "${NODE_MODULES[i]}")
-            if [[ "$proj_dir" == *"$FILTER_QUERY"* ]]; then
-                VISIBLE_INDICES+=("$i")
-            fi
-        fi
-    done
-
-    if [[ "$prev_nocasematch" == *"shopt -u"* ]]; then
-        shopt -u nocasematch 2>/dev/null || true
-    fi
-}
-
-if [[ "$SORT_MODE" != "default" ]]; then
-    apply_sort "$SORT_MODE"
-fi
-
-update_visible_indices
+picker_sort "$SORT_MODE"
 
 # ------------------------------------------------------------------------------
 # Summary Table Display (CLI Table or Non-Interactive Exit)
@@ -413,8 +303,8 @@ update_visible_indices
 
 printf '%-5s %-10s %s\n' 'No.' 'Size' 'Project directory'
 printf '%-5s %-10s %s\n' '----' '----------' '------------------'
-for ((i = 0; i < ${#NODE_MODULES[@]}; i++)); do
-    printf '%-5d %-10s %s\n' "$((i + 1))" "${NODE_MODULES_SIZES[i]}" "$(printable "${NODE_MODULES[i]%/*}")"
+for ((i = 0; i < ${#PICKER_LABELS[@]}; i++)); do
+    printf '%-5d %-10s %s\n' "$((i + 1))" "${PICKER_SIZES[i]}" "$(printable "${PICKER_LABELS[i]}")"
 done
 printf '\nEstimated space that can be freed: %s\n' "$(total_size "${NODE_MODULES[@]}")"
 
@@ -424,235 +314,11 @@ if [[ "$MODE" == "list" ]]; then
 fi
 
 # ------------------------------------------------------------------------------
-# Interactive TUI Selector
+# Interactive Selection
 # ------------------------------------------------------------------------------
 
-selected_count() {
-    local count=0
-    local value
-    for value in "${SELECTED[@]}"; do
-        if (( value == 1 )); then
-            ((count++))
-        fi
-    done
-    printf '%d' "$count"
-}
-
-get_page_size() {
-    local lines
-    lines=$(tput lines 2>/dev/null || echo 24)
-    if ! [[ "$lines" =~ ^[0-9]+$ ]] || (( lines < 12 )); then
-        lines=24
-    fi
-    local page_size=$(( lines - 9 ))
-    if (( page_size < 5 )); then
-        page_size=5
-    elif (( page_size > 20 )); then
-        page_size=20
-    fi
-    printf '%d' "$page_size"
-}
-
-render_selector() {
-    local cursor=$1
-    local visible_count=${#VISIBLE_INDICES[@]}
-    local total_count=${#NODE_MODULES[@]}
-    local page_size
-    page_size=$(get_page_size)
-
-    local page=0
-    local total_pages=1
-    local start_idx=0
-    local end_idx=0
-
-    if (( visible_count > 0 )); then
-        page=$(( cursor / page_size ))
-        total_pages=$(( (visible_count + page_size - 1) / page_size ))
-        start_idx=$(( page * page_size ))
-        end_idx=$(( start_idx + page_size ))
-        (( end_idx > visible_count )) && end_idx=$visible_count
-    fi
-
-    clear_screen
-    printf '%sSelect node_modules directories to remove%s\n' "$BOLD" "$RESET"
-    printf 'Scan root: %s | Sort: %s (s: cycle)\n' "$(printable "$SCAN_ROOT_ABS")" "$SORT_MODE"
-
-    if [[ -n "$FILTER_QUERY" ]]; then
-        printf 'Filter: "%s" (%d matching of %d total) [Press / to edit]\n' \
-            "$FILTER_QUERY" "$visible_count" "$total_count"
-    fi
-
-    if (( visible_count == 0 )); then
-        printf 'Page 0/0\n\n'
-        printf '  %s(No directories match current filter "%s")%s\n' "$CLR_YELLOW" "$FILTER_QUERY" "$RESET"
-    else
-        printf 'Page %d/%d (showing items %d-%d of %d)\n\n' \
-            "$((page + 1))" "$total_pages" "$((start_idx + 1))" "$end_idx" "$visible_count"
-
-        for ((v = start_idx; v < end_idx; v++)); do
-            local idx="${VISIBLE_INDICES[v]}"
-            local mark=' '
-            if (( SELECTED[idx] == 1 )); then
-                mark='x'
-            fi
-            local line_prefix='  '
-            if (( v == cursor )); then
-                line_prefix='> '
-                printf '%s' "$REVERSE"
-            fi
-            printf '%s[%s] %3d) %-10s %s%s\n' \
-                "$line_prefix" "$mark" "$((idx + 1))" "${NODE_MODULES_SIZES[idx]}" \
-                "$(printable "${NODE_MODULES[idx]%/*}")" "$RESET"
-        done
-    fi
-
-    printf '\nSelected: %s/%s | ↑/↓ or j/k move | PgUp/PgDn page | Space toggle | a all | n none | / filter | s sort | Enter continue | q cancel\n' \
-        "$(selected_count)" "$total_count"
-}
-
-on_winch() {
-    render_selector "$CURRENT_CURSOR"
-}
-
-prompt_filter() {
-    printf '\nEnter filter query (leave empty to clear filter): '
-    local new_filter=""
-    IFS= read -r new_filter || new_filter=""
-    FILTER_QUERY="$new_filter"
-    update_visible_indices
-}
-
-select_projects() {
-    local cursor=0
-    local key=''
-    local key2=''
-    local key3=''
-    local _key4=''
-
-    trap on_winch WINCH 2>/dev/null || true
-
-    while :; do
-        local visible_count=${#VISIBLE_INDICES[@]}
-        if (( visible_count > 0 && cursor >= visible_count )); then
-            cursor=$(( visible_count - 1 ))
-        fi
-
-        CURRENT_CURSOR=$cursor
-        render_selector "$cursor"
-
-        if ! IFS= read -r -s -n 1 key; then
-            printf '\n'
-            trap - WINCH 2>/dev/null || true
-            return 2
-        fi
-
-        # Handle escape sequences (Arrows, Page Up/Down)
-        if [[ "$key" == $'\033' ]]; then
-            if IFS= read -r -s -n 1 -t 1 key2 && [[ "$key2" == '[' ]] && \
-                IFS= read -r -s -n 1 -t 1 key3; then
-                case "$key3" in
-                    A|D) (( cursor > 0 )) && ((cursor--)) ;;
-                    B|C) (( cursor < visible_count - 1 )) && ((cursor++)) ;;
-                    5)
-                        IFS= read -r -s -n 1 -t 1 _key4 || true
-                        local ps
-                        ps=$(get_page_size)
-                        if (( cursor - ps >= 0 )); then
-                            (( cursor -= ps ))
-                        else
-                            cursor=0
-                        fi
-                        ;;
-                    6)
-                        IFS= read -r -s -n 1 -t 1 _key4 || true
-                        local ps
-                        ps=$(get_page_size)
-                        if (( cursor + ps < visible_count )); then
-                            (( cursor += ps ))
-                        else
-                            (( visible_count > 0 )) && cursor=$(( visible_count - 1 ))
-                        fi
-                        ;;
-                esac
-            else
-                # Standalone Esc pressed: if filter active, clear filter first; otherwise cancel.
-                if [[ -n "$FILTER_QUERY" ]]; then
-                    FILTER_QUERY=""
-                    update_visible_indices
-                    cursor=0
-                else
-                    trap - WINCH 2>/dev/null || true
-                    return 2
-                fi
-            fi
-            continue
-        fi
-
-        case "$key" in
-            '')
-                trap - WINCH 2>/dev/null || true
-                return 0
-                ;;
-            ' ')
-                if (( visible_count > 0 )); then
-                    local target_idx="${VISIBLE_INDICES[cursor]}"
-                    if (( SELECTED[target_idx] == 1 )); then
-                        SELECTED[target_idx]=0
-                    else
-                        SELECTED[target_idx]=1
-                    fi
-                fi
-                ;;
-            a|A)
-                for ((v = 0; v < visible_count; v++)); do
-                    SELECTED[VISIBLE_INDICES[v]]=1
-                done
-                ;;
-            n|N)
-                for ((v = 0; v < visible_count; v++)); do
-                    SELECTED[VISIBLE_INDICES[v]]=0
-                done
-                ;;
-            s|S)
-                local current_path=""
-                if (( visible_count > 0 )); then
-                    current_path="${NODE_MODULES[VISIBLE_INDICES[cursor]]}"
-                fi
-                case "$SORT_MODE" in
-                    default) SORT_MODE="size" ;;
-                    size)    SORT_MODE="name" ;;
-                    name)    SORT_MODE="default" ;;
-                esac
-                apply_sort "$SORT_MODE"
-                update_visible_indices
-                if [[ -n "$current_path" ]]; then
-                    for ((v = 0; v < ${#VISIBLE_INDICES[@]}; v++)); do
-                        if [[ "${NODE_MODULES[VISIBLE_INDICES[v]]}" == "$current_path" ]]; then
-                            cursor=$v
-                            break
-                        fi
-                    done
-                fi
-                ;;
-            '/')
-                prompt_filter
-                cursor=0
-                ;;
-            j|J)
-                (( cursor < visible_count - 1 )) && ((cursor++))
-                ;;
-            k|K)
-                (( cursor > 0 )) && ((cursor--))
-                ;;
-            q|Q)
-                trap - WINCH 2>/dev/null || true
-                return 2
-                ;;
-        esac
-    done
-}
-
-if ! select_projects; then
+if ! picker_run 'Select node_modules directories to remove' \
+    "Scan root: $(printable "$SCAN_ROOT_ABS")"; then
     clear_screen
     printf 'Cancelled. Nothing was deleted.\n'
     exit 0
@@ -666,10 +332,10 @@ clear_screen
 
 SELECTED_PATHS=()
 SELECTED_SIZES=()
-for ((i = 0; i < ${#NODE_MODULES[@]}; i++)); do
-    if (( SELECTED[i] == 1 )); then
-        SELECTED_PATHS+=("${NODE_MODULES[i]}")
-        SELECTED_SIZES+=("${NODE_MODULES_SIZES[i]}")
+for ((i = 0; i < ${#PICKER_VALUES[@]}; i++)); do
+    if (( PICKER_SELECTED[i] == 1 )); then
+        SELECTED_PATHS+=("${PICKER_VALUES[i]}")
+        SELECTED_SIZES+=("${PICKER_SIZES[i]}")
     fi
 done
 

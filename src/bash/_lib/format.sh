@@ -71,3 +71,13 @@ total_size() {
         printf '%d KB' "$total_kb"
     fi
 }
+
+# Escape a path for display if it contains control characters. Otherwise a
+# directory name could move the cursor or forge lines in the deletion review.
+printable() {
+    if [[ "$1" == *[[:cntrl:]]* ]]; then
+        printf '%q' "$1"
+    else
+        printf '%s' "$1"
+    fi
+}
