@@ -54,7 +54,7 @@ You can also download the script without cloning the repository. Review the file
 first and prefer a tag or commit instead of a moving branch for automation:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.0.0/scripts/bash/node-modules-cleaner.sh
+curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.1.0/scripts/bash/node-modules-cleaner.sh
 less node-modules-cleaner.sh
 bash node-modules-cleaner.sh "$HOME/Projects"
 ```
