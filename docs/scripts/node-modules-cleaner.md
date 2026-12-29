@@ -131,12 +131,14 @@ bun install
 Review the artifact before using remote execution. For a pinned repository tag:
 
 ```bash
-curl -fsSL \
-  https://raw.githubusercontent.com/<OWNER>/fiscripts/v1.0.0/scripts/bash/node-modules-cleaner.sh \
-  | bash -s -- "$HOME/Projects"
+curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.0.0/scripts/bash/node-modules-cleaner.sh
+less node-modules-cleaner.sh
+bash node-modules-cleaner.sh "$HOME/Projects"
 ```
 
-Replace `<OWNER>` with the GitHub account that owns the public repository.
+Do not pipe this script into `bash` for interactive use. The selector reads
+keys from standard input, which the pipe would occupy.
+
 Using a commit URL is even more reproducible than using a tag.
 
 ## Limitations
