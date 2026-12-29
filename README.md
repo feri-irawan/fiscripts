@@ -114,7 +114,8 @@ python3 tools/new-script.py <script-id> --runtime <bash|powershell|python>
 
 When adding a runtime variant to an existing script, the scaffolder keeps its
 shared documentation page. Add the new variant's usage and platform details
-to that page manually.
+to that page manually. If any other target file already exists or cannot be
+created, the scaffolder reports it and creates nothing.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete development setup guide,
 tooling installation per OS, and Conventional Commits specifications. See
