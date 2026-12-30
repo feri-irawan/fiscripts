@@ -1,14 +1,18 @@
 {
   "id": "package-cache-cleaner",
   "variant": "bash",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "runtime": "bash",
   "entrypoint": "main.sh",
   "output": "scripts/bash/package-cache-cleaner.sh",
   "supported_os": [
     "linux"
   ],
-  "dependencies": [],
-  "destructive": false,
-  "description": "Show how much disk space package manager caches use."
+  "dependencies": [
+    "bash/_lib/colors.sh",
+    "bash/_lib/format.sh",
+    "bash/_lib/picker.sh"
+  ],
+  "destructive": true,
+  "description": "Show how much disk space package manager caches use and clean the ones you pick."
 }
