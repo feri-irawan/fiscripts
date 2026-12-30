@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/feri-irawan/fiscripts/compare/v1.1.0...v1.2.0) (2026-12-30)
+
+
+### Features
+
+* **package-cache-cleaner:** clean the caches you pick ([#14](https://github.com/feri-irawan/fiscripts/issues/14)) ([c5b569f](https://github.com/feri-irawan/fiscripts/commit/c5b569f89b9a9af5151941c12e0452f2ec485d87))
+
 ## [1.1.0](https://github.com/feri-irawan/fiscripts/compare/v1.0.0...v1.1.0) (2026-12-29)
 
 
