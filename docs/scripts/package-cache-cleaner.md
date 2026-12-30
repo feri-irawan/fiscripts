@@ -29,7 +29,20 @@ The script uses the standard commands `awk`, `dirname`, `du`, `mkdir`,
 ./scripts/bash/package-cache-cleaner.sh --version
 ```
 
-Example output:
+### Download without cloning
+
+Review the script before running it:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.2.0/scripts/bash/package-cache-cleaner.sh
+less package-cache-cleaner.sh
+bash package-cache-cleaner.sh
+```
+
+Do not pipe the script into `bash`. The picker needs the keyboard, so only the
+report would be shown.
+
+### Example output
 
 ```text
 Found 3 package caches. Calculating sizes...

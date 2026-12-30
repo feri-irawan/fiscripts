@@ -133,7 +133,7 @@ bun install
 Review the artifact before using remote execution. For a pinned repository tag:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.1.0/scripts/bash/node-modules-cleaner.sh
+curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.2.0/scripts/bash/node-modules-cleaner.sh
 less node-modules-cleaner.sh
 bash node-modules-cleaner.sh "$HOME/Projects"
 ```

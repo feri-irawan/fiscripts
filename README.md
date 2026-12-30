@@ -48,18 +48,24 @@ Other useful examples:
 
 # Paths with spaces must be quoted.
 ./scripts/bash/node-modules-cleaner.sh "$HOME/Archived Projects"
+
+# Show package cache sizes, then pick which caches to clean.
+./scripts/bash/package-cache-cleaner.sh
 ```
 
 You can also download the script without cloning the repository. Review the file
 first and prefer a tag or commit instead of a moving branch for automation:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.1.0/scripts/bash/node-modules-cleaner.sh
+curl -fsSLO https://raw.githubusercontent.com/feri-irawan/fiscripts/v1.2.0/scripts/bash/node-modules-cleaner.sh
 less node-modules-cleaner.sh
 bash node-modules-cleaner.sh "$HOME/Projects"
 ```
 
-Do not pipe this script into `bash` for interactive use. The selector reads
+The [package-cache-cleaner docs](docs/scripts/package-cache-cleaner.md#download-without-cloning)
+have the same commands for that script.
+
+Do not pipe these scripts into `bash` for interactive use. The selector reads
 keys from standard input, which the pipe would occupy.
 
 Do not pipe an unfamiliar destructive script to a shell without reviewing it.
